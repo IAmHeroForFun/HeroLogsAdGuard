@@ -72,3 +72,8 @@ This stack is configured with security and host stability best practices:
 > [!WARNING]
 > **AdGuard Web Admin Panel (Port 3000):**
 > Since this configuration is deployed on a **local system**, port `3000` is bound to all network interfaces (`0.0.0.0`). Ensure you set a strong admin username and password during the initial setup to prevent unauthorized users on your local network from editing your DNS rules.
+
+---
+
+## Kubernetes Deployment
+For deploying this stack on a Kubernetes (K8s) cluster instead of Docker Compose, please refer to the dedicated guide in the [`kubernetes/` directory](kubernetes/README.md).
