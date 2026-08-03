@@ -12,15 +12,13 @@ services:
     restart: unless-stopped
     networks:
       dnsnet:
-        ipv4_address: [Private_IP]
+        ipv4_address: 172.20.0.11
     ports:
       - "53:53/tcp"
       - "53:53/udp"
-      - "80:80"
-      - "443:443/tcp"
       - "853:853/tcp"
       - "784:784/udp"
-
+      - "3000:3000"
     volumes:
       - ./adguard/work:/opt/adguardhome/work
       - ./adguard/conf:/opt/adguardhome/conf
@@ -34,5 +32,5 @@ services:
     restart: unless-stopped
     networks:
       dnsnet:
-        ipv4_address: [Private_IP]
+        ipv4_address: 172.20.0.10
 
