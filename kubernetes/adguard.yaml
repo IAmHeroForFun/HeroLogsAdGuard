@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: adguard
+  namespace: dns-stack
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: adguard
+  template:
+    metadata:
+      labels:
+        app: adguard
+    spec:
+      containers:
+        - name: adguard
+          image: adguard/adguardhome:latest
+          ports:
+            - containerPort: 53
+              name: dns-udp
+              protocol: UDP
+            - containerPort: 53
+              name: dns-tcp
+              protocol: TCP
+            - containerPort: 853
+              name: dot-tcp
+              protocol: TCP
+            - containerPort: 784
+              name: doq-udp
+              protocol: UDP
+            - containerPort: 3000
+              name: setup-tcp
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            limits:
+              memory: 512Mi
+              cpu: "1"
+          volumeMounts:
+            - name: adguard-config
+              mountPath: /opt/adguardhome/conf
+            - name: adguard-work
+              mountPath: /opt/adguardhome/work
+      volumes:
+        - name: adguard-config
+          persistentVolumeClaim:
+            claimName: adguard-config-pvc
+        - name: adguard-work
+          persistentVolumeClaim:
+            claimName: adguard-work-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: adguard-service
+  namespace: dns-stack
+spec:
+  selector:
+    app: adguard
+  ports:
+    - name: dns-udp
+      port: 53
+      targetPort: 53
+      protocol: UDP
+    - name: dns-tcp
+      port: 53
+      targetPort: 53
+      protocol: TCP
+    - name: dot-tcp
+      port: 853
+      targetPort: 853
+      protocol: TCP
+    - name: doq-udp
+      port: 784
+      targetPort: 784
+      protocol: UDP
+    - name: setup-tcp
+      port: 3000
+      targetPort: 3000
+      protocol: TCP
+  type: LoadBalancer
+  externalTrafficPolicy: Local
