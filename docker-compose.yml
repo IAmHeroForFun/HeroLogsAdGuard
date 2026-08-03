@@ -4,6 +4,8 @@ networks:
     ipam:
       config:
         - subnet: 172.20.0.0/24
+  omvi_blog_default:
+    external: true
 
 services:
   adguard:
@@ -13,6 +15,7 @@ services:
     networks:
       dnsnet:
         ipv4_address: 172.20.0.11
+      omvi_blog_default:
     ports:
       - "53:53/tcp"
       - "53:53/udp"
