@@ -24,10 +24,6 @@ services:
       - "3000:3000"
     security_opt:
       - no-new-privileges:true
-    deploy:
-      resources:
-        limits:
-          memory: 512M
     logging:
       driver: json-file
       options:
@@ -49,10 +45,6 @@ services:
         ipv4_address: 172.20.0.10
     security_opt:
       - no-new-privileges:true
-    deploy:
-      resources:
-        limits:
-          memory: 256M
     logging:
       driver: json-file
       options:
