@@ -26,6 +26,9 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
           resources:
+            requests:
+              memory: 64Mi
+              cpu: 10m
             limits:
               memory: 256Mi
               cpu: "500m"
