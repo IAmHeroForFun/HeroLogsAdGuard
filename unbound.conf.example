@@ -14,7 +14,7 @@ server:
 
     # Logging to stderr so `docker compose logs unbound` surfaces DNS errors
     logfile: /dev/stderr
-    verbosity: 1
+    verbosity: 0
     log-local-actions: no
     log-queries: no
     log-replies: no
@@ -32,7 +32,7 @@ server:
     rrset-cache-slabs: 2
 
     # Performance & Resilience
-    num-threads: 1
+    num-threads: 2
     so-reuseport: yes
     incoming-num-tcp: 10
     outgoing-range: 4096

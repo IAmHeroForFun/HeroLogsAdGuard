@@ -76,6 +76,9 @@ When running behind a host reverse proxy (Nginx/Caddy) and Unbound on Lightsail,
   - Set `port_dns_over_quic: 853` if using DoQ.
 - **Allowed Clients**:
   - Keep ClientIDs (`redmi`, `moto`, etc.) for DoT/DoH; avoid listing dynamic ISP IPs since port `53` is bound to `127.0.0.1`.
+- **Performance Tuning (2 GB / 2 vCPU host)**:
+  - Set `dns.cache_optimistic: true` and `dns.cache_size: 33554432` (32 MB) for sub-millisecond cached responses.
+  - Set `clients.runtime_sources.whois: false` to skip unnecessary WHOIS lookups.
 
 ### 3. Firewall Rules (AWS Lightsail / EC2)
 - **Allow**: `853/tcp` (DoT), `853/udp` & `784/udp` (DoQ), `443/tcp` (DoH via reverse proxy).
