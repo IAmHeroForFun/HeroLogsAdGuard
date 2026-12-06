@@ -49,6 +49,12 @@ touch unbound/a-records.conf unbound/srv-records.conf unbound/forward-records.co
 ### 2. Configure AdGuard Home (`adguard/conf/AdGuardHome.yaml`)
 When running behind a host reverse proxy (Nginx/Caddy) and Unbound on Lightsail, ensure these settings are applied in `adguard/conf/AdGuardHome.yaml`:
 
+- **Enable reverse-proxied DoH** (safe since `8081` is bound to `127.0.0.1` behind TLS-terminating Nginx/Caddy):
+  ```yaml
+  http:
+    doh:
+      insecure_enabled: true
+  ```
 - **Trust the Docker bridge for DoH (`X-Forwarded-For`)**:
   ```yaml
   trusted_proxies:
@@ -63,8 +69,8 @@ When running behind a host reverse proxy (Nginx/Caddy) and Unbound on Lightsail,
   fallback_dns:
     - tls://dns.quad9.net
     - https://dns.cloudflare.com/dns-query
+  upstream_mode: parallel
   ```
-  *(Remove `upstream_mode: load_balance` so queries do not bypass Unbound.)*
 - **TLS / DoT / DoQ**:
   - Set `strict_sni_check: false` unless using a wildcard certificate (`*.dns.omvihub.in`) and all clients send SNI.
   - Set `port_dns_over_quic: 853` if using DoQ.
