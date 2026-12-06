@@ -1,0 +1,95 @@
+server:
+    directory: "/opt/unbound/etc/unbound"
+    chroot: "/opt/unbound/etc/unbound"
+    username: "_unbound"
+    do-daemonize: no
+
+    # Listen on all container interfaces (IPv4-only Docker bridge)
+    interface: 0.0.0.0@53
+    do-ip4: yes
+    do-ip6: no
+    do-udp: yes
+    do-tcp: yes
+    do-not-query-localhost: no
+
+    # Logging to stderr so `docker compose logs unbound` surfaces DNS errors
+    logfile: /dev/stderr
+    verbosity: 1
+    log-local-actions: no
+    log-queries: no
+    log-replies: no
+    log-servfail: yes
+
+    # TTL & Cache Sizing (tuned for 384m container limit on a 2 GB host)
+    cache-max-ttl: 86400
+    cache-min-ttl: 60
+    msg-cache-size: 64m
+    rrset-cache-size: 128m
+    neg-cache-size: 4m
+    infra-cache-slabs: 2
+    key-cache-slabs: 2
+    msg-cache-slabs: 2
+    rrset-cache-slabs: 2
+
+    # Performance & Resilience
+    num-threads: 1
+    so-reuseport: yes
+    incoming-num-tcp: 10
+    outgoing-range: 4096
+    num-queries-per-thread: 2048
+    jostle-timeout: 1000
+    sock-queue-timeout: 3
+    delay-close: 10000
+    prefetch: yes
+    prefetch-key: yes
+    serve-expired: yes
+    serve-expired-ttl: 86400
+    serve-expired-client-timeout: 0
+    rrset-roundrobin: yes
+    minimal-responses: yes
+    ede: yes
+    ede-serve-expired: yes
+    edns-buffer-size: 1232
+
+    # Access Control (internal Docker & private networks only)
+    access-control: 127.0.0.1/32 allow
+    access-control: 192.168.0.0/16 allow
+    access-control: 172.16.0.0/12 allow
+    access-control: 10.0.0.0/8 allow
+
+    # DNSSEC & Hardening
+    auto-trust-anchor-file: "var/root.key"
+    tls-cert-bundle: /etc/ssl/certs/ca-certificates.crt
+    aggressive-nsec: yes
+    deny-any: yes
+    harden-algo-downgrade: yes
+    harden-unknown-additional: yes
+    harden-below-nxdomain: yes
+    harden-dnssec-stripped: yes
+    harden-glue: yes
+    harden-large-queries: yes
+    harden-referral-path: no
+    harden-short-bufsize: yes
+    hide-http-user-agent: no
+    hide-identity: yes
+    hide-version: yes
+    http-user-agent: "DNS"
+    identity: "DNS"
+    ratelimit: 1000
+    unwanted-reply-threshold: 10000
+    use-caps-for-id: yes
+    val-clean-additional: yes
+
+    # Block private IP rebinding
+    private-address: 10.0.0.0/8
+    private-address: 172.16.0.0/12
+    private-address: 192.168.0.0/16
+    private-address: 169.254.0.0/16
+
+    # Custom record includes
+    include: /opt/unbound/etc/unbound/a-records.conf
+    include: /opt/unbound/etc/unbound/srv-records.conf
+    include: /opt/unbound/etc/unbound/forward-records.conf
+
+remote-control:
+    control-enable: no

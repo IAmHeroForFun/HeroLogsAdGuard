@@ -4,24 +4,24 @@ networks:
     ipam:
       config:
         - subnet: 172.20.0.0/24
-  omvi_blog_default:
-    external: true
 
 services:
   adguard:
     image: adguard/adguardhome:latest
     container_name: adguard
     restart: unless-stopped
+    mem_limit: 512m
     networks:
       dnsnet:
         ipv4_address: 172.20.0.11
-      omvi_blog_default:
     ports:
-      - "53:53/tcp"
-      - "53:53/udp"
+      - "127.0.0.1:53:53/tcp"
+      - "127.0.0.1:53:53/udp"
       - "853:853/tcp"
+      - "853:853/udp"
       - "784:784/udp"
-      - "3000:3000"
+      - "127.0.0.1:8081:80/tcp"
+      - "127.0.0.1:3000:3000/tcp"
     security_opt:
       - no-new-privileges:true
     logging:
@@ -34,12 +34,16 @@ services:
       - ./adguard/conf:/opt/adguardhome/conf
       - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
-      - unbound
+      unbound:
+        condition: service_healthy
 
   unbound:
     image: mvance/unbound:latest
     container_name: unbound
     restart: unless-stopped
+    mem_limit: 384m
+    volumes:
+      - ./unbound:/opt/unbound/etc/unbound
     networks:
       dnsnet:
         ipv4_address: 172.20.0.10
@@ -50,4 +54,10 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    healthcheck:
+      test: ["CMD", "drill", "@127.0.0.1", "-p", "53", "cloudflare.com"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 

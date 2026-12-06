@@ -1,74 +1,106 @@
 # AdGuard Home + Unbound DNS Stack
 
-This repository contains the configuration for a privacy-focused, high-performance local DNS resolution stack featuring **AdGuard Home** and **Unbound**.
+This repository contains the configuration for a privacy-focused, hardened DNS resolution stack featuring **AdGuard Home** and **Unbound**, tuned for a 2 GB cloud VM (e.g., AWS Lightsail / EC2 `t3.small`).
 
 ## Architecture Overview
 
 ```mermaid
 graph TD
-    Client[Local Client Device] -->|DNS Query: Port 53 / 853 / 784| AdGuard[AdGuard Home: 172.20.0.11]
+    Client["Client Device (DoT / DoH / DoQ)"] -->|"Port 853 (DoT/DoQ) or 443 via Reverse Proxy (DoH)"| AdGuard["AdGuard Home: 172.20.0.11"]
     AdGuard -->|Ad/Tracker Filtering| Filter{Blocked?}
     Filter -->|Yes| Block[Null IP / Block Page]
-    Filter -->|No| Unbound[Unbound Resolver: 172.20.0.10]
+    Filter -->|No| Unbound["Unbound Resolver: 172.20.0.10"]
     Unbound -->|Recursive Query| RootDNS[Root & TLD DNS Servers]
 ```
 
-1. **AdGuard Home** acts as the front-end DNS resolver. It receives DNS queries, filters out ads, tracking domains, and malware, and manages client statistics and query logs.
-2. **Unbound** acts as the back-end recursive resolver. When AdGuard Home needs to resolve a non-blocked domain, it forwards the query internally to Unbound, which recursively resolves the domain directly from the authoritative TLD/Root DNS servers, enhancing privacy by bypassing upstream ISP/third-party resolvers.
+1. **AdGuard Home** acts as the front-end DNS resolver. It terminates encrypted DNS (DoT/DoQ directly, DoH via a host reverse proxy on `127.0.0.1:8081`), filters ads/trackers, and logs queries.
+2. **Unbound** acts as the internal recursive resolver (`172.20.0.10:53`), resolving non-blocked domains directly from authoritative Root/TLD DNS servers.
 
 ---
 
 ## Network & Port Configuration
 
-The stack runs on a dedicated internal Docker bridge network (`dnsnet`, subnet `172.20.0.0/24`).
+The stack runs on an isolated IPv4 Docker bridge network (`dnsnet`, subnet `172.20.0.0/24`).
 
 ### Service Port Map
 
-| Service | Port | Protocol | Purpose | Exposed on Host? |
+| Service | Host Binding | Container Port | Protocol | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
-| **AdGuard** | `53` | UDP/TCP | Standard DNS Queries | Yes (`0.0.0.0`) |
-| **AdGuard** | `853` | TCP | DNS-over-TLS (DoT) | Yes (`0.0.0.0`) |
-| **AdGuard** | `784` | UDP | DNS-over-QUIC (DoQ) | Yes (`0.0.0.0`) |
-| **AdGuard** | `3000` | TCP | Setup Wizard / Web Admin Panel | Yes (`0.0.0.0`) |
-| **Unbound** | `53` | UDP/TCP | Upstream Recursion | Internal Only (`172.20.0.10`) |
+| **AdGuard** | `127.0.0.1:53` | `53` | TCP/UDP | Local-only plain DNS (prevents open-resolver abuse) |
+| **AdGuard** | `0.0.0.0:853` | `853` | TCP | DNS-over-TLS (DoT) |
+| **AdGuard** | `0.0.0.0:853` | `853` | UDP | DNS-over-QUIC (DoQ) |
+| **AdGuard** | `0.0.0.0:784` | `784` | UDP | Legacy DNS-over-QUIC (DoQ) |
+| **AdGuard** | `127.0.0.1:8081` | `80` | TCP | Web Admin UI & DoH behind host reverse proxy |
+| **AdGuard** | `127.0.0.1:3000` | `3000` | TCP | Initial Setup Wizard (localhost only) |
+| **Unbound** | Internal only | `53` | TCP/UDP | Upstream recursion (`172.20.0.10:53`) |
 
 ---
 
-## Operations & Commands
+## Setup & Lightsail Deployment
 
-Use the following commands from the root repository directory to manage the stack:
-
-### Start the Stack
+### 1. Initialize Unbound Config
+`unbound/` is gitignored so your live records and keys stay local. Copy the tracked template before starting:
 ```bash
+mkdir -p unbound
+cp unbound.conf.example unbound/unbound.conf
+touch unbound/a-records.conf unbound/srv-records.conf unbound/forward-records.conf
+```
+
+### 2. Configure AdGuard Home (`adguard/conf/AdGuardHome.yaml`)
+When running behind a host reverse proxy (Nginx/Caddy) and Unbound on Lightsail, ensure these settings are applied in `adguard/conf/AdGuardHome.yaml`:
+
+- **Trust the Docker bridge for DoH (`X-Forwarded-For`)**:
+  ```yaml
+  trusted_proxies:
+    - 127.0.0.0/8
+    - ::1/128
+    - 172.20.0.0/24
+  ```
+- **Use Unbound as primary upstream (move public DoT/DoH to `fallback_dns`)**:
+  ```yaml
+  upstream_dns:
+    - 172.20.0.10:53
+  fallback_dns:
+    - tls://dns.quad9.net
+    - https://dns.cloudflare.com/dns-query
+  ```
+  *(Remove `upstream_mode: load_balance` so queries do not bypass Unbound.)*
+- **TLS / DoT / DoQ**:
+  - Set `strict_sni_check: false` unless using a wildcard certificate (`*.dns.omvihub.in`) and all clients send SNI.
+  - Set `port_dns_over_quic: 853` if using DoQ.
+- **Allowed Clients**:
+  - Keep ClientIDs (`redmi`, `moto`, etc.) for DoT/DoH; avoid listing dynamic ISP IPs since port `53` is bound to `127.0.0.1`.
+
+### 3. Firewall Rules (AWS Lightsail / EC2)
+- **Allow**: `853/tcp` (DoT), `853/udp` & `784/udp` (DoQ), `443/tcp` (DoH via reverse proxy).
+- **Close**: TCP/UDP `53` and `3000` from `0.0.0.0/0`. If you ever need plain DNS on port `53` remotely, route it over **Tailscale** or **WireGuard** rather than opening port `53` to the internet.
+
+---
+
+## Operations & Troubleshooting
+
+```bash
+# Start / recreate the stack
 docker compose up -d
-```
 
-### Stop the Stack
-```bash
-docker compose down
-```
-
-### View Live Logs
-```bash
-docker compose logs -f
-```
-
-### Check Container Status
-```bash
+# Check container status & Unbound healthcheck
 docker compose ps
+
+# View live logs (Unbound logs SERVFAILs to stderr)
+docker compose logs -f unbound adguard
+
+# Test Unbound directly
+docker exec unbound drill @127.0.0.1 -p 53 example.com
+
+# Test AdGuard locally
+dig @127.0.0.1 example.com
 ```
 
 ---
 
 ## Security & System Hardening
 
-This stack is configured with security and host stability best practices:
-
-- **No Privilege Escalation:** Both services are configured with `security_opt: - no-new-privileges:true` to prevent containerized processes from gaining elevated permissions.
-- **Resource Constraints:** Containers have memory limits (512MB for AdGuard Home, 256MB for Unbound) to prevent resource exhaustion/Denial of Service (DoS) on the host machine.
-- **Log Rotation Limits:** Logging is constrained to a maximum of 3 rotated files of 10MB each per container to prevent host disk-space exhaustion.
-- **Isolated Backend:** Unbound is kept strictly internal. It is only accessible via the bridge network to the AdGuard container, preventing direct access from the host or network.
-
-> [!WARNING]
-> **AdGuard Web Admin Panel (Port 3000):**
-> Since this configuration is deployed on a **local system**, port `3000` is bound to all network interfaces (`0.0.0.0`). Ensure you set a strong admin username and password during the initial setup to prevent unauthorized users on your local network from editing your DNS rules.
+- **No Privilege Escalation**: Both services run with `security_opt: [no-new-privileges:true]`.
+- **Resource Constraints**: Memory limits (`512m` for AdGuard Home, `384m` for Unbound) and matching Unbound cache sizes (`64m` msg / `128m` rrset) prevent OOM kills on a 2 GB host.
+- **Healthcheck Ordering**: `adguard` waits for `unbound` to pass its `drill` healthcheck (`condition: service_healthy`).
+- **Log Rotation Limits**: `json-file` logging is capped at 3 rotated files of 10 MB each per container.
